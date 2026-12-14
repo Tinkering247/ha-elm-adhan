@@ -9,11 +9,14 @@
     "@Tinkering247"
   ],
   "config_flow": true,
+  "dependencies": [
+    "ffmpeg"
+  ],
   "documentation": "https://github.com/Tinkering247/ha-elm-adhan",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Tinkering247/ha-elm-adhan/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.2.1"
+  "version": "1.3.0"
 }

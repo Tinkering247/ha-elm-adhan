@@ -59,8 +59,8 @@ All entities belong to one service device, **ELM Adhan**.
 | `sensor.elm_adhan_fajr`, `_sunrise`, `_zuhr`, `_asr`, `_maghrib`, `_isha` | When it next begins (timestamp) | `jamaah`; Asr also has `mithl_1` and `mithl_2` |
 | `sensor.elm_adhan_fajr_jamaah` … `_isha_jamaah` | When the congregation next starts (timestamp). *Disabled by default* | |
 | `sensor.elm_adhan_islamic_date` | e.g. `17 Jumāda Al-Ākhirah 1448`, as published by the mosque | `day`, `month`, `year` |
-| `binary_sensor.elm_adhan_live` | `on` while the mosque is broadcasting and its stream answers | |
-| `sensor.elm_adhan_stream_url` | The live stream URL. Off air, the last one that played | `live`, `source`, `last_live` |
+| `binary_sensor.elm_adhan_live` | `on` while the mosque is broadcasting and you can hear it: the stream answers and isn't silent | |
+| `sensor.elm_adhan_stream_url` | The live stream URL. Off air, the last one that played | `live`, `source`, `last_live`, `max_volume` (dB), `silent` |
 
 ## Configuration
 
@@ -161,6 +161,12 @@ and **Start the Islamic day at Maghrib** to match your old settings.
 | Prayer timetable | `eastlondonmosque.org.uk/prayer-times`: the mosque's published table for the year | Twice a day |
 | On air, and the stream URL | `api.mixlr.com`: Mixlr's public channel API | Every 5 minutes (configurable), and every 15 s while the blueprint waits |
 | Is audio flowing | The stream itself (`listen.mixlr.com`): the first 2 KB, then it hangs up | With each stream check while the mosque is live |
+| Is it silent | 5 seconds of the stream, measured with Home Assistant's built-in ffmpeg | With each stream check while the mosque is live |
+
+The mosque sometimes leaves its broadcast running with the microphones off, so Mixlr shows it live
+for days while it carries only silence. If the loudest moment in the 5 seconds is below −60 dB, the
+integration treats the mosque as off air, so the blueprint plays your fallback recording instead.
+If ffmpeg can't measure the stream, the check is skipped and the stream is trusted.
 
 Nothing is sent other than these requests: no account, no API key, no data about your home. The
 last good timetable is stored in Home Assistant, so a website outage or a restart changes nothing.
@@ -192,6 +198,10 @@ last good timetable is stored in Home Assistant, so a website outage or a restar
 - **Live stays off at prayer time:** compare with <https://eastlondonmosque.mixlr.com>. The
   stream URL sensor's `source` attribute says what the integration saw, for example `off air` or
   `stream not responding`.
+- **Mixlr shows the mosque live, but Live is off:** look at the stream URL sensor. If `silent` is
+  `true`, the broadcast is running but silent (`max_volume` is about −70 dB or lower), and the
+  fallback plays until real audio returns. If `max_volume` is empty, ffmpeg couldn't measure the
+  stream, so it is trusted as live.
 - **Prayer entities unknown:** the stored timetable has run out (see *Known limitations*), or it
   was never fetched. Check **Settings → System → Repairs** and the logs.
 - **Reporting a problem:** download diagnostics from the integration's page and attach them to an

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -33,6 +35,23 @@ async def test_live(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) ->
     assert hass.states.get(SENSOR).state == LIVE_URL
     assert hass.states.get(SENSOR).attributes["live"] is True
     assert hass.states.get(BINARY).state == STATE_ON
+    assert hass.states.get(SENSOR).attributes["max_volume"] == -12.0
+    assert hass.states.get(SENSOR).attributes["silent"] is False
+
+
+async def test_live_but_silent(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, max_volume: AsyncMock
+) -> None:
+    """Live on Mixlr but the audio is silence: not live, so the fallback plays."""
+    mock_live(aioclient_mock)
+    max_volume.return_value = -70.3
+    await _setup(hass)
+    assert hass.states.get(BINARY).state == STATE_OFF
+    attrs = hass.states.get(SENSOR).attributes
+    assert attrs["silent"] is True
+    assert attrs["max_volume"] == -70.3
+    assert "silent" in attrs["source"]
+    max_volume.assert_awaited_with(max_volume.await_args.args[0], LIVE_URL)
 
 
 async def test_goes_off_air_keeps_last_url(

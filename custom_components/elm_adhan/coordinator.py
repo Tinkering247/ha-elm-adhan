@@ -31,6 +31,7 @@ from .const import (
     TIMETABLE_WARN_DAYS,
     scan_interval,
 )
+from .loudness import async_max_volume
 from .mixlr import USER_AGENT, async_resolve
 from .timetable import (
     LONDON,
@@ -66,6 +67,8 @@ class StreamState:
     live: bool
     source: str
     last_live: datetime | None
+    max_volume: float | None = None
+    silent: bool = False
 
 
 class ElmAdhanCoordinator(DataUpdateCoordinator[StreamState]):
@@ -90,7 +93,16 @@ class ElmAdhanCoordinator(DataUpdateCoordinator[StreamState]):
 
     async def _async_update_data(self) -> StreamState:
         """Resolve the stream."""
-        result = await async_resolve(self._session, CHANNEL)
+        # Imported here: the ffmpeg integration's library is only installed
+        # once Home Assistant sets it up as our dependency.
+        from homeassistant.components.ffmpeg import get_ffmpeg_manager  # noqa: PLC0415
+
+        binary = get_ffmpeg_manager(self.hass).binary
+
+        async def measure(url: str) -> float | None:
+            return await async_max_volume(binary, url)
+
+        result = await async_resolve(self._session, CHANNEL, measure=measure)
         if not result.reachable:
             raise UpdateFailed("Mixlr could not be reached")
 
@@ -104,6 +116,8 @@ class ElmAdhanCoordinator(DataUpdateCoordinator[StreamState]):
             live=result.live,
             source=result.source,
             last_live=self._last_live,
+            max_volume=result.max_volume,
+            silent=result.silent,
         )
 
 

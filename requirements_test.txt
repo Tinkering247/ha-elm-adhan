@@ -1,1 +1,2 @@
 pytest-homeassistant-custom-component==0.13.375
+ha-ffmpeg==3.2.2

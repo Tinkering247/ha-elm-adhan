@@ -55,6 +55,53 @@ async def test_resolve_live(hass: HomeAssistant, aioclient_mock: AiohttpClientMo
     assert result.reachable
 
 
+async def test_resolve_silent(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A live stream carrying digital silence is not live."""
+    mock_live(aioclient_mock)
+
+    async def silent(url: str) -> float:
+        return -70.3
+
+    result = await async_resolve(
+        async_get_clientsession(hass), "eastlondonmosque", measure=silent
+    )
+    assert not result.live
+    assert result.silent
+    assert result.max_volume == -70.3
+    assert result.url == LIVE_URL
+    assert "live but silent (max -70 dB)" in result.source
+
+
+async def test_resolve_audible(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A live stream with sound stays live."""
+    mock_live(aioclient_mock)
+
+    async def audible(url: str) -> float:
+        return -8.0
+
+    result = await async_resolve(
+        async_get_clientsession(hass), "eastlondonmosque", measure=audible
+    )
+    assert result.live
+    assert not result.silent
+    assert result.max_volume == -8.0
+
+
+async def test_resolve_unmeasured(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """If the level can't be measured, the stream is trusted."""
+    mock_live(aioclient_mock)
+
+    async def failed(url: str) -> None:
+        return None
+
+    result = await async_resolve(
+        async_get_clientsession(hass), "eastlondonmosque", measure=failed
+    )
+    assert result.live
+    assert not result.silent
+    assert result.max_volume is None
+
+
 async def test_resolve_offline(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """Off air there is no URL, and the channel page is not fetched."""
     mock_offline(aioclient_mock)

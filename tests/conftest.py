@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -29,6 +30,19 @@ def frozen_time(freezer):
     """The fixtures are the 2026 timetable; pin the clock inside it."""
     freezer.move_to(FROZEN_NOW)
     return freezer
+
+
+@pytest.fixture(autouse=True)
+def max_volume():
+    """The stream's measured peak level: audible unless a test says otherwise.
+
+    Patched so tests never run ffmpeg against the (mocked) stream URL.
+    """
+    with patch(
+        "custom_components.elm_adhan.coordinator.async_max_volume",
+        AsyncMock(return_value=-12.0),
+    ) as mock:
+        yield mock
 
 
 def fixture_text(name: str) -> str:

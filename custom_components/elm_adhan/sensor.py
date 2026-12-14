@@ -71,6 +71,8 @@ class ElmAdhanStreamUrlSensor(ElmAdhanEntity[ElmAdhanCoordinator], SensorEntity)
             "live": data.live,
             "source": data.source,
             "last_live": data.last_live.isoformat() if data.last_live else None,
+            "max_volume": data.max_volume,
+            "silent": data.silent,
         }
 
 

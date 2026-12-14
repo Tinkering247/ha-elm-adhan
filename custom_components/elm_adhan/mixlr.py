@@ -14,7 +14,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -42,6 +42,13 @@ JUNK_URL_HINTS = ("notification", "placeholder", "example.", "sample", "sprite",
 # or `live_embed_player_enabled` are account features, true even off air.
 LIVE_KEYS = frozenset({"live", "is_live"})
 
+# Peak level (dB) below which a live stream counts as silent. Digital
+# silence measures -70 to -91 dB; a live microphone, even in a quiet room,
+# is far louder.
+SILENCE_DB = -60.0
+
+type Measure = Callable[[str], Awaitable[float | None]]
+
 
 @dataclass
 class Resolution:
@@ -52,6 +59,8 @@ class Resolution:
     reachable: bool = False
     source: str = "not resolved"
     candidates: list[str] = field(default_factory=list)
+    max_volume: float | None = None
+    silent: bool = False
 
 
 def iter_strings(obj: Any) -> Iterator[str]:
@@ -153,9 +162,17 @@ async def probe_stream(session: aiohttp.ClientSession, url: str) -> bool:
 
 
 async def async_resolve(
-    session: aiohttp.ClientSession, channel: str, *, probe: bool = True
+    session: aiohttp.ClientSession,
+    channel: str,
+    *,
+    probe: bool = True,
+    measure: Measure | None = None,
 ) -> Resolution:
-    """Resolve the channel's current stream URL and whether it is live."""
+    """Resolve the channel's current stream URL and whether it is live.
+
+    With `measure`, a live stream is also listened to: if it is silent (the
+    mosque left the broadcast running with the mixer off), it is not live.
+    """
     result = Resolution()
     explicitly_live: bool | None = None
 
@@ -201,8 +218,20 @@ async def async_resolve(
         if await probe_stream(session, candidate):
             result.url = candidate
             result.live = True
+            if measure is not None:
+                await _check_silence(result, measure)
             return result
 
     result.url = result.candidates[0]
     result.source = f"{result.source}: stream not responding"
     return result
+
+
+async def _check_silence(result: Resolution, measure: Measure) -> None:
+    """Mark a live result silent (and not live) if its audio is silence."""
+    assert result.url
+    result.max_volume = await measure(result.url)
+    if result.max_volume is not None and result.max_volume < SILENCE_DB:
+        result.silent = True
+        result.live = False
+        result.source = f"{result.source}: live but silent (max {result.max_volume:.0f} dB)"
